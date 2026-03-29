@@ -1,0 +1,99 @@
+name: OpenWrt Image Builder
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: "OpenWrt release (e.g. SNAPSHOT, 25.12.2, openwrt-24.10)"
+        required: false
+        default: ""
+      target:
+        description: "Target name (e.g. x86-64, mediatek-filogic)"
+        required: false
+        default: ""
+      profile:
+        description: "Profile(s), separated by spaces (e.g. generic or 'openwrt_one zyxel_nwa50ax-pro')"
+        required: false
+        default: ""
+      packages:
+        description: "Packages, separated by spaces (optional)"
+        required: false
+        default: ""
+      extra_image_name:
+        description: "Extra suffix added to image filename (optional)"
+        required: false
+        default: ""
+      disabled_services:
+        description: "Services in /etc/init.d to disable (optional)"
+        required: false
+        default: ""
+      rootfs_partsize:
+        description: "Rootfs partition size in MB (optional)"
+        required: false
+        default: ""
+      no_default_repos:
+        description: "Remove default repositories"
+        type: choice
+        options: ["", "1"]
+        required: false
+        default: ""
+      no_default_keys:
+        description: "Remove default keys"
+        type: choice
+        options: ["", "1"]
+        required: false
+        default: ""
+      add_local_key:
+        description: "Store locally generated signing key in image"
+        type: choice
+        options: ["", "1"]
+        required: false
+        default: ""
+
+jobs:
+  build:
+    name: Build OpenWrt image
+    runs-on: ubuntu-latest
+
+    env:
+      # Inputs override vars, vars override defaults.
+      RELEASE: ${{ inputs.release || vars.OPENWRT_RELEASE || 'SNAPSHOT' }}
+      TARGET_NAME: ${{ inputs.target || vars.OPENWRT_TARGET || 'x86-64' }}
+      PROFILE: ${{ inputs.profile || vars.OPENWRT_PROFILE || 'generic' }}
+
+      PACKAGES: ${{ inputs.packages || vars.OPENWRT_PACKAGES || '' }}
+      EXTRA_IMAGE_NAME: ${{ inputs.extra_image_name || vars.OPENWRT_EXTRA_IMAGE_NAME || '' }}
+      DISABLED_SERVICES: ${{ inputs.disabled_services || vars.OPENWRT_DISABLED_SERVICES || '' }}
+      ROOTFS_PARTSIZE: ${{ inputs.rootfs_partsize || vars.OPENWRT_ROOTFS_PARTSIZE || '' }}
+      CUSTOM_REPO: ${{ vars.OPENWRT_CUSTOM_REPO || '' }}
+
+      NO_DEFAULT_REPOS: ${{ inputs.no_default_repos || vars.OPENWRT_NO_DEFAULT_REPOS || '' }}
+      NO_DEFAULT_KEYS: ${{ inputs.no_default_keys || vars.OPENWRT_NO_DEFAULT_KEYS || '' }}
+      ADD_LOCAL_KEY: ${{ inputs.add_local_key || vars.OPENWRT_ADD_LOCAL_KEY || '' }}
+
+      FILES_DIR: ${{ vars.OPENWRT_FILES_DIR || format('{0}/files', github.workspace) }}
+      KEYS_DIR: ${{ vars.OPENWRT_KEYS_DIR || format('{0}/keys', github.workspace) }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Ensure optional include directories exist
+        run: |
+          mkdir -p "$FILES_DIR"
+          mkdir -p "$KEYS_DIR"
+
+      - name: Build with Image Builder
+        id: build
+        uses: herbetom/openwrt-gh-action-imagebuilder@v2
+        with:
+          release: ${{ env.RELEASE }}
+          target-name: ${{ env.TARGET_NAME }}
+          profile: ${{ env.PROFILE }}
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.RELEASE }}-${{ env.TARGET_NAME }}-${{ env.PROFILE }}
+          path: |
+            bin/targets/${{ steps.build.outputs.target }}/${{ steps.build.outputs.subtarget }}/
